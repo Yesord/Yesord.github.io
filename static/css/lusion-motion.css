@@ -1,0 +1,1705 @@
+/* ==========================================================================
+   Lusion-Inspired Motion & Gallery System v4 (Safari/Chrome Locked 60 FPS)
+   - Seamless Full-Viewport Oil-Paint Canvas (Aurora .app-banner seam removed)
+   - Minimal Gallery Cards (Cover Image + Subtle Tags + Bold Title Only)
+   - Symmetric Inward 3D Perspective Scroll Tilt (Left/Right -> Center)
+   - Elastic Jelly Spring Physics on Hover (Conflict-Free Inner Layer)
+   - Pure Grayscale Circular Cursor Lens (No Text Badge)
+   ========================================================================== */
+
+:root {
+  --lusion-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --lusion-ease-inout: cubic-bezier(0.76, 0, 0.24, 1);
+  --lusion-gradient: linear-gradient(120deg, #ff6e7f 0%, #ff3b30 50%, #ff7f00 100%);
+}
+
+/* --------------------------------------------------------------------------
+   1. Layered WebGL Stack:
+      z-index 0: Seamless Full-Viewport Oil-Paint Background (#lusion-webgl-canvas)
+      z-index 1: True 3D Sculpted Painterly Flower + Top-Layer Mouse Impasto
+                 Brushstrokes (#lusion-flower-3d: Pass 1 = 3D Peony,
+                 Pass 2 = Live Mouse Oil Brushstrokes painted OVER the flower!)
+      z-index 5: All UI, Cards, Navbar, Explore Bar, Footer (.app-wrapper)
+   -------------------------------------------------------------------------- */
+html,
+body {
+  background-color: #0b0c12;
+  overflow-x: clip;
+}
+
+body.theme-light,
+html:has(.theme-light),
+html:has(.theme-light) body {
+  background-color: #f4f4f8;
+}
+
+#lusion-webgl-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 0;
+  pointer-events: none;
+  display: block;
+  opacity: 0;
+  transition: opacity 0.75s var(--lusion-ease-out);
+  transform: translateZ(0);
+}
+
+#lusion-webgl-canvas.is-ready {
+  opacity: 1;
+}
+
+#lusion-flower-3d {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 1;
+  pointer-events: none;
+  display: block;
+  opacity: 0;
+  transform: translate3d(0, 0, 0);
+  transition: opacity 0.8s var(--lusion-ease-out);
+  will-change: transform, opacity;
+}
+
+#lusion-flower-3d.is-ready {
+  opacity: 1;
+}
+
+/* Synchronized full-viewport off-screen horizontal page-slide for the Home flower canvas */
+#lusion-flower-3d.is-sliding-out {
+  opacity: 0.12 !important;
+  transform: translate3d(calc(var(--flip-dir, 1) * -106vw), 0, 0) !important;
+  transition:
+    transform 0.42s cubic-bezier(0.55, 0.02, 0.22, 1),
+    opacity 0.38s cubic-bezier(0.55, 0.02, 0.3, 1) !important;
+}
+
+#lusion-flower-3d.is-sliding-in-from {
+  opacity: 0.25 !important;
+  transform: translate3d(calc(var(--flip-dir, 1) * 106vw), 0, 0) !important;
+  transition: none !important;
+}
+
+#lusion-flower-3d.is-sliding-in {
+  opacity: 1 !important;
+  transform: translate3d(0, 0, 0) !important;
+  transition:
+    transform 0.82s cubic-bezier(0.14, 1.032, 0.24, 1),
+    opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+.app-wrapper {
+  background-color: transparent !important;
+  position: relative;
+  z-index: 5;
+  overflow-x: clip;
+}
+
+/* Completely remove Aurora's 600px geometric wallpaper & 72px blur screen
+   (fixes the hard rectangular background seam AND eliminates Safari's biggest FPS killer) */
+.app-banner,
+.app-banner-image,
+.app-banner-screen,
+.app-banner-cover {
+  display: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   2. Home Page: Pure Full-Width Blog Gallery (Zero Sidebar, Uniform Card Sizes)
+   -------------------------------------------------------------------------- */
+/* Unconditionally hide Aurora's floating top loading pill, oversized #feature,
+   and right sidebar column across routes so NOTHING can ever flash during page switches */
+#loading-bar-wrapper,
+#feature {
+  display: none !important;
+}
+
+.ob-skeleton {
+  opacity: 0.16 !important;
+}
+
+.main-grid {
+  grid-template-columns: minmax(0, 1fr) !important;
+  display: grid !important;
+}
+
+.main-grid > :nth-child(2) {
+  display: none !important;
+}
+
+html.lusion-is-home .main-grid {
+  margin-top: 1.5rem;
+}
+
+/* --------------------------------------------------------------------------
+   2B. Post Detail Page: Full-Width Content, Prev/Next Switcher & Comments
+   (Eliminates empty right sidebar void; 1-card edge posts stretch 100% cleanly)
+   -------------------------------------------------------------------------- */
+html.lusion-is-post .post-header,
+html.lusion-is-post .post-html,
+html.lusion-is-post #comments {
+  width: 100% !important;
+  max-width: 100% !important;
+}
+
+.theme-dark html.lusion-is-post .post-html,
+html.lusion-is-post .theme-dark .post-html {
+  background-color: rgba(18, 19, 27, 0.90) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 22px 48px -18px rgba(0, 0, 0, 0.62);
+}
+
+/* Prev / Next article switcher: 50/50 when 2 cards exist, 100% full width when only 1 exists */
+html.lusion-is-post .main-grid > :first-child > .grid.gap-6.mt-6 {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)) !important;
+  gap: 1.75rem !important;
+  width: 100% !important;
+  align-items: stretch !important;
+}
+
+html.lusion-is-post .main-grid > :first-child > .grid.gap-6.mt-6 > div {
+  margin-right: 0 !important;
+  width: 100% !important;
+}
+
+/* When only Prev OR only Next exists (first/last post), give full-width card sleek panoramic cover */
+html.lusion-is-post .main-grid > :first-child > .grid.gap-6.mt-6 > div:only-child .article-thumbnail {
+  aspect-ratio: 24 / 8 !important;
+}
+
+@media (max-width: 768px) {
+  html.lusion-is-post .main-grid > :first-child > .grid.gap-6.mt-6 > div:only-child .article-thumbnail {
+    aspect-ratio: 16 / 9 !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   2C. Pure 3D Painterly Flower Hero Spacer + Frameless "SCROLL TO EXPLORE" Bar
+       (The 3D WebGL flower canvas #lusion-flower-3d renders at z-index: 1,
+        UNDER the live oil-paint mouse brushstrokes at z-index: 2!)
+   -------------------------------------------------------------------------- */
+#lusion-flower-hero {
+  position: relative;
+  width: 100%;
+  min-height: calc(100vh - 118px);
+  height: calc(100vh - 118px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0.25rem 0 1.25rem;
+  margin-bottom: 5rem;
+  overflow: visible;
+  user-select: none;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+#lusion-flower-stage {
+  position: relative;
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 420px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(2rem, 5.5vh, 3.8rem) clamp(0.25rem, 1.4vw, 1.25rem) clamp(1.75rem, 5vh, 3.4rem);
+  pointer-events: none;
+}
+
+/* Asymmetric 3-line Editorial Display Typography framing the diffused flower */
+.lusion-hero-line {
+  margin: 0;
+  padding: 0;
+  font-family: 'DM Sans', 'Inter', 'Helvetica Neue', Arial, -apple-system, sans-serif;
+  font-weight: 300;
+  font-size: clamp(3rem, 8vw, 7.2rem);
+  line-height: 0.90;
+  letter-spacing: -0.04em;
+  text-transform: uppercase;
+  color: rgba(246, 244, 250, 0.92);
+  text-shadow: 0 14px 40px rgba(8, 6, 14, 0.34);
+  overflow: hidden;
+  will-change: transform, opacity;
+}
+
+.theme-light .lusion-hero-line {
+  color: rgba(15, 17, 24, 0.88);
+  text-shadow: 0 10px 30px rgba(255, 255, 255, 0.35);
+}
+
+.lusion-hero-line.line-1 {
+  align-self: flex-start;
+  padding-left: clamp(0rem, 1.5vw, 1.25rem);
+}
+
+.lusion-hero-line.line-2 {
+  align-self: flex-end;
+  padding-right: clamp(0rem, 1.5vw, 1.25rem);
+  transform: translate3d(0, -6%, 0);
+}
+
+.lusion-hero-line.line-3 {
+  align-self: flex-start;
+  padding-left: clamp(0.75rem, 7.5vw, 6.8rem);
+}
+
+.lusion-hero-line > span {
+  display: inline-block;
+  transform: translate3d(0, 114%, 0);
+  opacity: 0;
+  transition:
+    transform 1.15s var(--lusion-ease-out),
+    opacity 0.9s var(--lusion-ease-out);
+  will-change: transform, opacity;
+}
+
+#lusion-flower-hero.is-bloomed .lusion-hero-line.line-1 > span {
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  transition-delay: 0.16s;
+}
+
+#lusion-flower-hero.is-bloomed .lusion-hero-line.line-2 > span {
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  transition-delay: 0.30s;
+}
+
+#lusion-flower-hero.is-bloomed .lusion-hero-line.line-3 > span {
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  transition-delay: 0.44s;
+}
+
+@media (max-width: 768px) {
+  #lusion-flower-stage {
+    padding: 2rem 0.25rem 2.5rem;
+  }
+  .lusion-hero-line {
+    font-size: clamp(2.3rem, 11vw, 3.8rem);
+  }
+  .lusion-hero-line.line-3 {
+    padding-left: 0.75rem;
+  }
+}
+
+/* Frameless, Borderless "+   +   SCROLL TO EXPLORE   +   +" Indicator */
+#lusion-explore-bar {
+  position: relative;
+  z-index: 6;
+  pointer-events: auto;
+  width: 100%;
+  height: 44px;
+  border-radius: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: rgba(244, 245, 252, 0.84);
+  display: grid;
+  grid-template-columns: 1fr 1fr auto 1fr 1fr;
+  align-items: center;
+  padding: 0 clamp(0.5rem, 2vw, 1.5rem);
+  overflow: visible;
+  opacity: 0;
+  transform: translate3d(0, 18px, 0);
+  transition:
+    opacity 0.9s var(--lusion-ease-out) 0.5s,
+    transform 1s var(--lusion-ease-out) 0.5s,
+    color 0.3s ease;
+}
+
+.theme-light #lusion-explore-bar {
+  color: rgba(18, 20, 28, 0.80);
+}
+
+#lusion-flower-hero.is-bloomed #lusion-explore-bar {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+#lusion-explore-bar:hover {
+  color: #ffffff;
+}
+
+.theme-light #lusion-explore-bar:hover {
+  color: #0e1017;
+}
+
+#lusion-explore-bar .lusion-cross {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
+  font-weight: 300;
+  line-height: 1;
+  color: currentColor;
+  opacity: 0.78;
+  transition: transform 0.55s var(--lusion-ease-out), color 0.3s ease, opacity 0.3s ease;
+  will-change: transform;
+}
+
+#lusion-explore-bar .lusion-cross.c1 { justify-self: start; }
+#lusion-explore-bar .lusion-cross.c2 { justify-self: end; margin-right: clamp(0.75rem, 4vw, 3.5rem); }
+#lusion-explore-bar .lusion-cross.c3 { justify-self: start; margin-left: clamp(0.75rem, 4vw, 3.5rem); }
+#lusion-explore-bar .lusion-cross.c4 { justify-self: end; }
+
+#lusion-explore-bar:hover .lusion-cross {
+  color: #ff6e7f;
+  opacity: 1;
+}
+
+#lusion-explore-bar:hover .lusion-cross.c1 { transform: rotate(90deg); transition-delay: 0ms; }
+#lusion-explore-bar:hover .lusion-cross.c2 { transform: rotate(90deg); transition-delay: 45ms; }
+#lusion-explore-bar:hover .lusion-cross.c3 { transform: rotate(90deg); transition-delay: 90ms; }
+#lusion-explore-bar:hover .lusion-cross.c4 { transform: rotate(90deg); transition-delay: 135ms; }
+
+#lusion-explore-bar .lusion-explore-text {
+  font-family: 'DM Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: currentColor;
+  white-space: nowrap;
+  padding: 0 0.75rem;
+  transition: letter-spacing 0.45s var(--lusion-ease-out), opacity 0.3s ease;
+}
+
+#lusion-explore-bar:hover .lusion-explore-text {
+  letter-spacing: 0.25em;
+}
+
+@media (max-width: 640px) {
+  #lusion-explore-bar {
+    height: 40px;
+    grid-template-columns: auto 1fr auto;
+  }
+  #lusion-explore-bar .lusion-cross.c2,
+  #lusion-explore-bar .lusion-cross.c3 {
+    display: none;
+  }
+  #lusion-explore-bar .lusion-explore-text {
+    text-align: center;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   2D. Remove Category Filter Bar + Add Lusion-Style Editorial "ARTICLE" Header
+   -------------------------------------------------------------------------- */
+#article-list .tab,
+#article-list ul.tab,
+#article-list .tab-expander {
+  display: none !important;
+}
+
+#lusion-article-heading {
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 2rem;
+  padding: 1.5rem 0.15rem 2.25rem;
+  margin: 0;
+  user-select: none;
+}
+
+#lusion-article-heading .lusion-section-title {
+  margin: 0;
+  padding: 0;
+  font-family: 'DM Sans', 'Inter', 'Helvetica Neue', Arial, -apple-system, sans-serif;
+  font-weight: 400;
+  font-size: clamp(3.3rem, 7.6vw, 6.4rem);
+  line-height: 0.92;
+  letter-spacing: -0.035em;
+  color: #f4f5fb;
+  overflow: hidden;
+}
+
+.theme-light #lusion-article-heading .lusion-section-title {
+  color: #0d0f16;
+}
+
+#lusion-article-heading .lusion-section-title > span {
+  display: inline-block;
+  transform: translate3d(0, 112%, 0);
+  opacity: 0;
+  transition:
+    transform 1.05s var(--lusion-ease-out),
+    opacity 0.75s var(--lusion-ease-out);
+  will-change: transform, opacity;
+}
+
+#lusion-article-heading.is-inview .lusion-section-title > span {
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+}
+
+#lusion-article-heading .lusion-section-note {
+  margin: 0 0 0.45rem;
+  padding: 0;
+  max-width: 310px;
+  font-family: 'DM Sans', 'Inter', 'Helvetica Neue', Arial, sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.55;
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+  color: rgba(240, 242, 250, 0.74);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.theme-light #lusion-article-heading .lusion-section-note {
+  color: rgba(16, 18, 26, 0.74);
+}
+
+#lusion-article-heading .lusion-section-note > span {
+  display: block;
+  overflow: hidden;
+}
+
+#lusion-article-heading .lusion-section-note > span > i {
+  display: block;
+  font-style: normal;
+  transform: translate3d(0, 115%, 0);
+  opacity: 0;
+  transition:
+    transform 0.9s var(--lusion-ease-out),
+    opacity 0.7s var(--lusion-ease-out);
+}
+
+#lusion-article-heading.is-inview .lusion-section-note > span:nth-child(1) > i {
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  transition-delay: 0.14s;
+}
+
+#lusion-article-heading.is-inview .lusion-section-note > span:nth-child(2) > i {
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  transition-delay: 0.22s;
+}
+
+#lusion-article-heading.is-inview .lusion-section-note > span:nth-child(3) > i {
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  transition-delay: 0.30s;
+}
+
+@media (max-width: 768px) {
+  #lusion-article-heading {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+    padding: 1rem 0 1.65rem;
+  }
+  #lusion-article-heading .lusion-section-note {
+    margin-bottom: 0;
+  }
+}
+
+/* Uniform 3-col desktop / 2-col tablet / 1-col mobile gallery with identical card sizes */
+html.lusion-is-home .main-grid > :first-child ul.grid {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 1.75rem !important;
+  align-items: stretch !important;
+}
+
+@media (max-width: 1024px) {
+  html.lusion-is-home .main-grid > :first-child ul.grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 1.35rem !important;
+  }
+}
+
+@media (max-width: 640px) {
+  html.lusion-is-home .main-grid > :first-child ul.grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 1.15rem !important;
+  }
+}
+
+/* Lock every blog article card container & inner card to exact uniform width & height
+   (exclude #link-card on /links so friend cards size cleanly with zero overlap) */
+li.article-container:not(#link-card) {
+  height: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+/* Clean studio card frame for blog article cards & featured card */
+.article-container:not(#link-card) > .article,
+.article-container > .feature-article {
+  display: flex !important;
+  flex-direction: column !important;
+  grid-template-rows: none !important;
+  grid-template-columns: none !important;
+  width: 100% !important;
+  height: 100% !important;
+  padding: 12px 12px 18px !important;
+  border-radius: 1.35rem !important;
+  overflow: hidden !important;
+  gap: 0 !important;
+}
+
+.theme-dark .article-container > .article,
+.theme-dark .article-container > .feature-article,
+.theme-dark .sidebar-box {
+  background-color: rgba(18, 19, 27, 0.88) !important;
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  box-shadow:
+    0 20px 44px -16px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.theme-light .article-container > .article,
+.theme-light .article-container > .feature-article,
+.theme-light .sidebar-box {
+  background-color: rgba(247, 248, 252, 0.94) !important;
+  border: 1px solid rgba(15, 23, 42, 0.07);
+  box-shadow:
+    0 18px 40px -16px rgba(15, 23, 42, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+/* Clean rounded cover frame with zero gradient washout */
+.article-container > .article .article-thumbnail,
+.article-container > .feature-article .feature-thumbnail {
+  position: relative !important;
+  width: 100% !important;
+  aspect-ratio: 16 / 10 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  border-radius: 0.95rem !important;
+  overflow: hidden !important;
+  flex-shrink: 0 !important;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+/* Featured hero card gets a wider cinematic gallery ratio */
+.article-container > .feature-article .feature-thumbnail {
+  aspect-ratio: 21 / 9 !important;
+}
+
+@media (max-width: 768px) {
+  .article-container > .feature-article .feature-thumbnail {
+    aspect-ratio: 16 / 10 !important;
+  }
+}
+
+.article-container > .article .article-thumbnail img,
+.article-container > .feature-article .feature-thumbnail img {
+  position: relative !important;
+  inset: auto !important;
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: 0.95rem !important;
+  object-fit: cover !important;
+  display: block !important;
+  transform: translate3d(0, var(--img-py, 0px), 0) scale(var(--img-scale, 1.07));
+  transition: transform 0.65s var(--lusion-ease-out);
+}
+
+.article-container:hover > .article .article-thumbnail img,
+.article-container:hover > .feature-article .feature-thumbnail img {
+  --img-scale: 1.12;
+}
+
+/* Remove Aurora's dark cover fade & tinted screen overlay so covers stay crystal clear */
+.article-container > .article .article-thumbnail::after,
+.article-container > .article .article-thumbnail .thumbnail-screen,
+.article-container > .feature-article .feature-thumbnail::after,
+.article-container > .feature-article .feature-thumbnail .thumbnail-screen {
+  display: none !important;
+}
+
+/* Minimal caption area below cover image (tags line + bold article title ONLY)
+   Fixed height guarantees 100% identical card height across EVERY row (1-line or 2-line titles) */
+.article-container > .article .article-content,
+.article-container > .feature-article .feature-content {
+  position: relative !important;
+  z-index: 2 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: flex-start !important;
+  padding: 14px 6px 2px !important;
+  margin: 0 !important;
+  background: transparent !important;
+  gap: 6px !important;
+  flex: 0 0 auto !important;
+  height: 7.4rem !important;
+  min-height: 7.4rem !important;
+}
+
+/* Hide excerpt paragraphs & author/date footers to match clean gallery reference */
+.article-container > .article .article-content > p,
+.article-container > .article .article-content .article-footer,
+.article-container > .feature-article .feature-content > p,
+.article-container > .feature-article .feature-content .article-footer {
+  display: none !important;
+}
+
+/* Subtle single-line uppercase metadata row (uniform across every card) */
+.article-container > .article .article-content > span,
+.article-container > .feature-article .feature-content > span {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: nowrap !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
+  gap: 0.45rem !important;
+  margin: 0 !important;
+  height: 1.25rem !important;
+  font-size: 11px !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  opacity: 0.72 !important;
+  filter: none !important;
+}
+
+.article-container > .article .article-content span b.article-tag,
+.article-container > .feature-article .feature-content span b.article-tag {
+  padding: 1px 6px !important;
+  border-radius: 4px !important;
+  font-size: 10px !important;
+  margin-right: 0 !important;
+}
+
+.article-container > .article .article-content span ul,
+.article-container > .feature-article .feature-content span ul {
+  margin: 0 !important;
+  padding: 0 !important;
+  gap: 0.5rem !important;
+}
+
+/* Prominent, clean article title below cover */
+.article-container > .article .article-content h1,
+.article-container > .feature-article .feature-content h1 {
+  margin: 2px 0 0 !important;
+  padding: 0 !important;
+  font-size: 1.28rem !important;
+  font-weight: 600 !important;
+  line-height: 1.32 !important;
+  letter-spacing: -0.015em !important;
+  display: -webkit-box !important;
+  -webkit-line-clamp: 2 !important;
+  -webkit-box-orient: vertical !important;
+  overflow: hidden !important;
+  transition: color 0.28s var(--lusion-ease-out), transform 0.35s var(--lusion-ease-out);
+}
+
+.article-container > .feature-article .feature-content h1 {
+  font-size: clamp(1.45rem, 2.2vw, 1.95rem) !important;
+}
+
+.theme-dark .article-container > .article .article-content h1,
+.theme-dark .article-container > .feature-article .feature-content h1 {
+  color: #f4f5f8 !important;
+}
+
+.theme-light .article-container > .article .article-content h1,
+.theme-light .article-container > .feature-article .feature-content h1 {
+  color: #101218 !important;
+}
+
+.article-container:hover > .article .article-content h1,
+.article-container:hover > .feature-article .feature-content h1 {
+  transform: translate3d(3px, 0, 0);
+}
+
+/* --------------------------------------------------------------------------
+   2E. Friend Links Page (/links): Rock-Solid Uniform Card Grid (Zero Safari Overlap!)
+   - Fixed pixel heights on thumbnail (144px) & card (288px) eliminate Safari's
+     flex-column + grid percentage-height collapse & row-overlap bug completely!
+   - Identical card size across Personal (11), Tech (2), VIP, and every row!
+   -------------------------------------------------------------------------- */
+ul.grid:has(> li#link-card) {
+  display: grid !important;
+  grid-auto-rows: 288px !important;
+  align-items: stretch !important;
+  row-gap: 1.5rem !important;
+  column-gap: 1.5rem !important;
+  margin-bottom: 3.5rem !important;
+  height: auto !important;
+  flex: 0 0 auto !important;
+}
+
+li#link-card.article-container {
+  position: relative !important;
+  display: block !important;
+  width: 100% !important;
+  height: 288px !important;
+  min-height: 288px !important;
+  max-height: 288px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: visible !important;
+}
+
+li#link-card.article-container > .article {
+  position: relative !important;
+  display: flex !important;
+  flex-direction: column !important;
+  grid-template-rows: none !important;
+  grid-template-columns: none !important;
+  width: 100% !important;
+  height: 288px !important;
+  min-height: 288px !important;
+  max-height: 288px !important;
+  padding: 12px 12px 14px !important;
+  border-radius: 1.2rem !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+  gap: 0 !important;
+}
+
+/* Fixed 144px cover box: ZERO percentage padding-bottom / ZERO Safari aspect-ratio bug */
+li#link-card.article-container > .article .article-thumbnail {
+  position: relative !important;
+  display: block !important;
+  width: 100% !important;
+  height: 144px !important;
+  min-height: 144px !important;
+  max-height: 144px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  aspect-ratio: auto !important;
+  border-radius: 0.85rem !important;
+  overflow: hidden !important;
+  flex: 0 0 144px !important;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+li#link-card.article-container > .article .article-thumbnail img {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: 0.85rem !important;
+  object-fit: cover !important;
+  transform: scale(var(--img-scale, 1.03)) !important;
+}
+
+li#link-card.article-container:hover > .article .article-thumbnail img {
+  --img-scale: 1.09;
+}
+
+/* Fixed 118px caption area: badge + 1-line name + 2-line motto always cleanly inside */
+li#link-card.article-container > .article .article-content {
+  position: relative !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: flex-start !important;
+  flex: 1 1 auto !important;
+  height: 118px !important;
+  min-height: 0 !important;
+  max-height: 118px !important;
+  padding: 10px 4px 0 !important;
+  margin: 0 !important;
+  gap: 5px !important;
+  overflow: hidden !important;
+}
+
+li#link-card.article-container > .article .article-content > span {
+  height: 20px !important;
+  min-height: 20px !important;
+  flex: 0 0 auto !important;
+  opacity: 0.88 !important;
+}
+
+li#link-card.article-container > .article .article-content a {
+  display: block !important;
+  flex: 0 0 auto !important;
+  text-decoration: none !important;
+}
+
+li#link-card.article-container > .article .article-content h1 {
+  font-size: 1.06rem !important;
+  line-height: 1.32 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  -webkit-line-clamp: 1 !important;
+}
+
+li#link-card.article-container > .article .article-content > p {
+  display: -webkit-box !important;
+  -webkit-line-clamp: 2 !important;
+  -webkit-box-orient: vertical !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  margin: 2px 0 0 !important;
+  padding: 0 !important;
+  height: auto !important;
+  max-height: 2.5rem !important;
+  min-height: 0 !important;
+  font-size: 0.8rem !important;
+  line-height: 1.45 !important;
+  color: rgba(226, 228, 240, 0.74) !important;
+  opacity: 1 !important;
+}
+
+.theme-light li#link-card.article-container > .article .article-content > p {
+  color: rgba(24, 26, 36, 0.74) !important;
+}
+
+/* Polish the large "Improving with bloggers" marquee hero box */
+.ob-gradient-plate:has(.link-group-wrapper) {
+  inset: 2px !important;
+  width: calc(100% - 4px) !important;
+  height: calc(100% - 4px) !important;
+  border-radius: 0.92rem !important;
+  background-color: rgba(16, 17, 24, 0.92) !important;
+  transform: none !important;
+}
+
+.theme-light .ob-gradient-plate:has(.link-group-wrapper) {
+  background-color: rgba(248, 249, 253, 0.94) !important;
+}
+
+/* Soft edge fade mask on the scrolling avatar marquee so circles never hard-chop at borders */
+.ob-gradient-plate:has(.link-group-wrapper) > .flex.w-full.relative.overflow-hidden {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 5%, #000 95%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 5%, #000 95%, transparent 100%);
+}
+
+/* Clean monogram fallback circle if a friend's external avatar URL is dead */
+.links-group-avatar.lusion-avatar-fallback {
+  background: linear-gradient(135deg, rgba(255, 110, 127, 0.85), rgba(255, 127, 0, 0.78)) !important;
+  border-radius: 9999px !important;
+  font-size: 2.2rem !important;
+  font-weight: 700 !important;
+  color: #ffffff !important;
+  box-shadow: 0 10px 24px -8px rgba(0, 0, 0, 0.55) !important;
+}
+
+.links-group-avatar.lusion-avatar-fallback img {
+  display: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   3. Razor-Thin Luminous Scroll Progress Bar
+   -------------------------------------------------------------------------- */
+#lusion-scroll-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  z-index: 9998;
+  pointer-events: none;
+  transform-origin: left center;
+  transform: scaleX(0);
+  background: var(--lusion-gradient);
+  will-change: transform;
+}
+
+/* --------------------------------------------------------------------------
+   4. Minimal Editorial Opening Curtain (Preloader)
+   -------------------------------------------------------------------------- */
+#lusion-preloader {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  background: #090a0f;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.1rem;
+  color: #f8f8fb;
+  overflow: hidden;
+  will-change: transform, clip-path;
+  transition:
+    clip-path 0.78s var(--lusion-ease-inout),
+    transform 0.78s var(--lusion-ease-inout);
+  clip-path: inset(0 0 0 0);
+}
+
+#lusion-preloader.is-leaving {
+  pointer-events: none;
+  clip-path: inset(0 0 100% 0);
+  transform: translate3d(0, -3%, 0);
+}
+
+#lusion-preloader .lusion-pre-wordmark {
+  font-family: 'Rubik', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: clamp(1.35rem, 2.8vw, 2.1rem);
+  font-weight: 600;
+  letter-spacing: 0.48em;
+  text-indent: 0.48em;
+  text-transform: uppercase;
+  overflow: hidden;
+  line-height: 1.3;
+}
+
+#lusion-preloader .lusion-pre-wordmark span {
+  display: inline-block;
+  transform: translate3d(0, 110%, 0);
+  opacity: 0;
+  animation: lusionWordRise 0.45s var(--lusion-ease-out) 0.03s forwards;
+}
+
+#lusion-preloader .lusion-pre-track {
+  width: min(190px, 46vw);
+  height: 1px;
+  background: rgba(255, 255, 255, 0.14);
+  position: relative;
+  overflow: hidden;
+}
+
+#lusion-preloader .lusion-pre-bar {
+  position: absolute;
+  inset: 0;
+  background: var(--lusion-gradient);
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
+}
+
+#lusion-preloader .lusion-pre-meta {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  letter-spacing: 0.24em;
+  color: rgba(255, 255, 255, 0.48);
+}
+
+@keyframes lusionWordRise {
+  to {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   5. Pure Grayscale Lens Circular Cursor (No Text Badge)
+   -------------------------------------------------------------------------- */
+@media (hover: hover) and (pointer: fine) {
+  html.lusion-cursor-ready,
+  html.lusion-cursor-ready body,
+  html.lusion-cursor-ready a,
+  html.lusion-cursor-ready button,
+  html.lusion-cursor-ready .article-container,
+  html.lusion-cursor-ready .nav-link,
+  html.lusion-cursor-ready .Ob-Navigator-ball {
+    cursor: none !important;
+  }
+
+  html.lusion-cursor-ready input,
+  html.lusion-cursor-ready textarea,
+  html.lusion-cursor-ready select,
+  html.lusion-cursor-ready [contenteditable="true"],
+  html.lusion-cursor-ready .veditor {
+    cursor: text !important;
+  }
+}
+
+.lusion-cursor-dot,
+.lusion-cursor-ring {
+  position: fixed;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 99999;
+  opacity: 0;
+  will-change: transform;
+  transition: opacity 0.2s ease;
+}
+
+.lusion-cursor-dot {
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  margin-top: -2.5px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.55);
+}
+
+.theme-light .lusion-cursor-dot {
+  background: #14151c;
+  box-shadow: 0 0 5px rgba(255, 255, 255, 0.7);
+}
+
+.lusion-cursor-ring {
+  width: 44px;
+  height: 44px;
+  margin-left: -22px;
+  margin-top: -22px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.68);
+  background: rgba(255, 255, 255, 0.02);
+  backdrop-filter: grayscale(1) contrast(1.06);
+  -webkit-backdrop-filter: grayscale(1) contrast(1.06);
+  transition: opacity 0.2s ease, border-color 0.25s ease;
+}
+
+.theme-light .lusion-cursor-ring {
+  border-color: rgba(20, 21, 28, 0.52);
+}
+
+.lusion-cursor-visible .lusion-cursor-dot,
+.lusion-cursor-visible .lusion-cursor-ring {
+  opacity: 1;
+}
+
+.lusion-cursor-hover .lusion-cursor-ring,
+.lusion-cursor-card .lusion-cursor-ring {
+  border-color: rgba(255, 110, 127, 0.85);
+}
+
+.lusion-cursor-down .lusion-cursor-ring {
+  border-color: rgba(255, 160, 80, 0.95);
+}
+
+.lusion-cursor-text .lusion-cursor-dot,
+.lusion-cursor-text .lusion-cursor-ring {
+  opacity: 0 !important;
+}
+
+.lusion-click-halo {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  margin-top: -7px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  pointer-events: none;
+  z-index: 99998;
+  will-change: transform, opacity;
+  animation: lusionHaloExpand 0.5s var(--lusion-ease-out) forwards;
+}
+
+@keyframes lusionHaloExpand {
+  0% {
+    transform: translate3d(var(--hx), var(--hy), 0) scale(0.7);
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate3d(var(--hx), var(--hy), 0) scale(3.8);
+    opacity: 0;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   6. Elastic Jelly Cards + Specular Rim Spotlight
+   -------------------------------------------------------------------------- */
+.article-container:hover .article,
+.article-container:hover .feature-article {
+  transform: none;
+}
+
+.lusion-jelly-card {
+  position: relative;
+  transform-origin: center center;
+  transition: border-color 0.3s ease, box-shadow 0.4s ease;
+}
+
+.lusion-jelly-card.is-active {
+  will-change: transform;
+}
+
+.lusion-jelly-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 60;
+  opacity: var(--spot-o, 0);
+  background: radial-gradient(
+    380px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+    rgba(255, 110, 127, 0.16) 0%,
+    rgba(255, 127, 0, 0.05) 38%,
+    transparent 70%
+  );
+  transition: opacity 0.35s ease;
+}
+
+.lusion-jelly-card.is-hovered {
+  border-color: rgba(255, 110, 127, 0.36) !important;
+  box-shadow:
+    0 24px 52px -18px rgba(0, 0, 0, 0.66),
+    0 0 26px -8px rgba(255, 110, 127, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+}
+
+/* --------------------------------------------------------------------------
+   7. Symmetric 3D Inward Scroll-Kinetic Tilt & Perspective Reveal
+   -------------------------------------------------------------------------- */
+.lusion-reveal {
+  opacity: 0;
+  transform: perspective(1000px) translate3d(0, 42px, 0) rotateX(6deg) scale(0.95);
+  transition:
+    opacity 0.78s var(--lusion-ease-out),
+    transform 0.92s var(--lusion-ease-out);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+
+.lusion-reveal.is-visible {
+  opacity: 1;
+  transform: perspective(1000px) translate3d(0, 0, 0) rotateX(0deg) scale(1);
+}
+
+.lusion-reveal.is-visible.is-kinetic {
+  transition: none !important;
+  will-change: transform;
+}
+
+/* Full-Viewport Off-Screen Horizontal Page-Slide + Damped Spring Settle
+   --flip-dir:  1 (moving right: current page sweeps completely OFF LEFT -106vw,
+                   next page glides in from completely OFF RIGHT +106vw -> 0 with silk damping)
+   --flip-dir: -1 (moving left:  current page sweeps completely OFF RIGHT +106vw,
+                   next page glides in from completely OFF LEFT -106vw -> 0 with silk damping) */
+#App-Container {
+  overflow-x: visible;
+}
+
+#App-Container > .relative.z-10 > .fade-slide-y-leave-active {
+  transition:
+    transform 0.42s cubic-bezier(0.55, 0.02, 0.22, 1),
+    opacity 0.38s cubic-bezier(0.55, 0.02, 0.3, 1) !important;
+  will-change: transform, opacity;
+}
+
+#App-Container > .relative.z-10 > .fade-slide-y-leave-to {
+  opacity: 0.12 !important;
+  transform: translate3d(calc(var(--flip-dir, 1) * -106vw), 0, 0) !important;
+}
+
+#App-Container > .relative.z-10 > .fade-slide-y-enter-active {
+  transition:
+    transform 0.82s cubic-bezier(0.14, 1.032, 0.24, 1),
+    opacity 0.32s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  will-change: transform, opacity;
+}
+
+#App-Container > .relative.z-10 > .fade-slide-y-enter-from {
+  opacity: 0.25 !important;
+  transform: translate3d(calc(var(--flip-dir, 1) * 106vw), 0, 0) !important;
+}
+
+#App-Container > .relative.z-10 > .fade-slide-y-enter-to {
+  opacity: 1 !important;
+  transform: translate3d(0, 0, 0) !important;
+}
+
+/* --------------------------------------------------------------------------
+   8. Header Polish (Zero Heavy Backdrop-Blur), Hairline Links & Avatar
+   -------------------------------------------------------------------------- */
+.header-container {
+  transition: background-color 0.32s ease, box-shadow 0.32s ease, border-color 0.32s ease;
+}
+
+.header-container.lusion-scrolled {
+  background-color: rgba(11, 12, 18, 0.88) !important;
+  box-shadow: 0 10px 28px -14px rgba(0, 0, 0, 0.58);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.theme-light .header-container.lusion-scrolled {
+  background-color: rgba(246, 247, 252, 0.92) !important;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+  box-shadow: 0 10px 26px -16px rgba(15, 23, 42, 0.14);
+}
+
+.nav-link {
+  position: relative;
+  transition: color 0.25s ease, transform 0.35s var(--lusion-ease-out);
+}
+
+.nav-link::after {
+  content: '';
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  bottom: -2px;
+  height: 1.5px;
+  border-radius: 2px;
+  background: var(--lusion-gradient);
+  transform: scaleX(0);
+  transform-origin: right center;
+  transition: transform 0.4s var(--lusion-ease-out);
+}
+
+.nav-link:hover::after {
+  transform: scaleX(1);
+  transform-origin: left center;
+}
+
+#App-Container .ob-avatar,
+#footer .footer-avatar,
+#footer-link .footer-link-avatar {
+  transition: transform 0.5s var(--lusion-ease-out), box-shadow 0.5s var(--lusion-ease-out) !important;
+  animation: none !important;
+}
+
+#App-Container .ob-avatar:hover,
+#footer .footer-avatar:hover,
+#footer-link .footer-link-avatar:hover {
+  transform: translate3d(0, -3px, 0) scale(1.06) !important;
+  box-shadow:
+    0 12px 26px -6px rgba(255, 110, 127, 0.42),
+    0 0 0 2px rgba(255, 110, 127, 0.35) !important;
+}
+
+.Ob-Navigator-ball {
+  transition: transform 0.45s var(--lusion-ease-out), box-shadow 0.45s var(--lusion-ease-out) !important;
+}
+
+.Ob-Navigator-ball:hover {
+  box-shadow: 0 10px 26px rgba(255, 90, 110, 0.4) !important;
+}
+
+/* --------------------------------------------------------------------------
+   9. Full-Width Bottom Contact & Links Footer Bar (100% Page Width)
+   -------------------------------------------------------------------------- */
+.app-wrapper {
+  padding-bottom: 0 !important;
+}
+
+#footer-link {
+  width: 100% !important;
+  max-width: none !important;
+  margin-top: 3.5rem !important;
+  padding: 0 0 2.25rem !important;
+  position: relative !important;
+  z-index: 5 !important;
+  background: rgba(11, 12, 18, 0.92) !important;
+  border-top: none !important;
+}
+
+.theme-light #footer-link {
+  background: rgba(245, 246, 251, 0.94) !important;
+}
+
+/* Full-width luminous top gradient hairline spanning 100% of page width */
+#footer-link .footer-link-divider {
+  width: 100% !important;
+  max-width: none !important;
+  height: 2px !important;
+  border-radius: 0 !important;
+  margin: 0 0 2.5rem !important;
+  opacity: 0.88 !important;
+  box-shadow: 0 0 18px rgba(255, 110, 127, 0.35) !important;
+}
+
+#footer-link .footer-link-divider .footer-link-img-wrapper {
+  height: 3rem !important;
+  width: 3rem !important;
+  border: 3px solid #0b0c12 !important;
+  background: #0b0c12 !important;
+}
+
+.theme-light #footer-link .footer-link-divider .footer-link-img-wrapper {
+  border-color: #f5f6fb !important;
+  background: #f5f6fb !important;
+}
+
+/* Full-width evenly distributed 4-column contact & links grid */
+#footer-link > div:not(.footer-link-divider) {
+  width: 100% !important;
+  max-width: 100% !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  padding: 0.5rem clamp(1.75rem, 6vw, 5.5rem) !important;
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 2rem !important;
+  align-items: start !important;
+}
+
+@media (max-width: 900px) {
+  #footer-link > div:not(.footer-link-divider) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 520px) {
+  #footer-link > div:not(.footer-link-divider) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+#footer-link > div:not(.footer-link-divider) > div {
+  width: 100% !important;
+  align-items: flex-start !important;
+}
+
+#footer-link > div:not(.footer-link-divider) > div > div:first-child {
+  width: 100% !important;
+  padding-bottom: 0.65rem !important;
+  margin-bottom: 1rem !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14) !important;
+}
+
+.theme-light #footer-link > div:not(.footer-link-divider) > div > div:first-child {
+  border-bottom-color: rgba(15, 23, 42, 0.16) !important;
+}
+
+#footer-link > div:not(.footer-link-divider) > div:last-child > div:first-child {
+  border-bottom-style: dashed !important;
+}
+
+#footer-link h3 {
+  font-size: 0.8rem !important;
+  letter-spacing: 0.12em !important;
+  text-transform: uppercase !important;
+  color: rgba(255, 255, 255, 0.72) !important;
+  margin-bottom: 0 !important;
+}
+
+.theme-light #footer-link h3 {
+  color: rgba(17, 19, 26, 0.72) !important;
+}
+
+#footer-link ul {
+  gap: 0.55rem !important;
+  align-items: flex-start !important;
+}
+
+#footer-link ul li a {
+  position: relative;
+  font-size: 0.9rem !important;
+  color: rgba(226, 228, 238, 0.72) !important;
+  transition: color 0.25s ease, transform 0.3s var(--lusion-ease-out);
+  display: inline-block;
+}
+
+.theme-light #footer-link ul li a {
+  color: rgba(20, 22, 32, 0.72) !important;
+}
+
+#footer-link ul li a:hover {
+  color: #ff6e7f !important;
+  transform: translate3d(4px, 0, 0);
+}
+
+/* Seamless full-width bottom copyright bar below #footer-link */
+#footer {
+  width: 100% !important;
+  max-width: none !important;
+  padding-top: 1px !important;
+  background: linear-gradient(90deg, rgba(255, 110, 127, 0.25), rgba(255, 127, 0, 0.25)) !important;
+  position: relative !important;
+  z-index: 5 !important;
+}
+
+#footer > span {
+  width: 100% !important;
+  background: rgba(9, 10, 15, 0.96) !important;
+  padding: 0 !important;
+}
+
+.theme-light #footer > span {
+  background: rgba(238, 240, 248, 0.96) !important;
+}
+
+#footer > span > div {
+  width: 100% !important;
+  max-width: 100% !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  padding: 1.25rem clamp(1.75rem, 6vw, 5.5rem) 0.5rem !important;
+}
+
+/* Fig. 1 (v7.usestate.org): Monumental Edge-to-Edge Footer Wordmark + Slice-In Reveal */
+#lusion-footer-monument {
+  width: 100%;
+  padding: 1.5rem clamp(0.75rem, 1.8vw, 1.8rem) 0.35rem;
+  background: rgba(9, 10, 15, 0.96);
+  overflow: hidden;
+  user-select: none;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+}
+
+.theme-light #lusion-footer-monument {
+  background: rgba(238, 240, 248, 0.96);
+}
+
+#lusion-footer-monument .lusion-mono-track {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  font-family: 'Rubik', 'Helvetica Neue', Arial, -apple-system, sans-serif;
+  font-weight: 800;
+  font-size: clamp(2.8rem, 11.6vw, 14rem);
+  line-height: 0.84;
+  letter-spacing: -0.04em;
+  text-transform: uppercase;
+  color: #f0f2f8;
+}
+
+.theme-light #lusion-footer-monument .lusion-mono-track {
+  color: #15171e;
+}
+
+#lusion-footer-monument .lusion-mono-char {
+  display: inline-block;
+  overflow: hidden;
+  padding-top: 0.06em;
+  margin-top: -0.06em;
+  vertical-align: bottom;
+}
+
+#lusion-footer-monument .lusion-mono-char.is-space {
+  width: 0.28em;
+}
+
+#lusion-footer-monument .lusion-mono-char > span {
+  display: inline-block;
+  transform: translate3d(0, 115%, 0) rotateZ(3.5deg);
+  opacity: 0;
+  transition:
+    transform 0.95s var(--lusion-ease-out),
+    opacity 0.65s var(--lusion-ease-out),
+    color 0.28s ease;
+  transition-delay: var(--char-delay, 0ms);
+  will-change: transform, opacity;
+}
+
+#lusion-footer-monument.is-inview .lusion-mono-char > span {
+  transform: translate3d(0, 0, 0) rotateZ(0deg);
+  opacity: 1;
+}
+
+#lusion-footer-monument.is-inview .lusion-mono-char:hover > span {
+  color: #ff6e7f;
+  transform: translate3d(0, -6%, 0) scale(1.03);
+  transition-delay: 0ms !important;
+  transition-duration: 0.35s !important;
+}
+
+/* --------------------------------------------------------------------------
+   10. DeepSeek Whale-Girl Live2D Mascot & Sleek Hide/Summon Controls
+   -------------------------------------------------------------------------- */
+#Aurora-Dia,
+.Aurora-Dia {
+  display: none !important;
+}
+
+#lusion-whale-root {
+  position: fixed;
+  right: 16px;
+  bottom: 14px;
+  z-index: 9990;
+  width: 232px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  transform-origin: bottom right;
+  transition:
+    opacity 0.42s var(--lusion-ease-out),
+    transform 0.52s var(--lusion-ease-out);
+}
+
+#lusion-whale-root.is-hidden {
+  opacity: 0;
+  transform: translate3d(24px, 36px, 0) scale(0.75);
+  pointer-events: none !important;
+  visibility: hidden;
+}
+
+#lusion-whale-root .whale-stage {
+  width: 232px;
+  height: 232px;
+  pointer-events: auto;
+  cursor: pointer;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.48));
+  transition: transform 0.4s var(--lusion-ease-out);
+}
+
+#lusion-whale-root .whale-stage:hover {
+  transform: translate3d(0, -3px, 0);
+}
+
+#lusion-whale-root .whale-stage canvas {
+  width: 232px !important;
+  height: 232px !important;
+  display: block;
+}
+
+#lusion-whale-root .whale-bubble {
+  max-width: 218px;
+  margin-bottom: 4px;
+  padding: 8px 13px;
+  border-radius: 14px;
+  background: rgba(15, 17, 25, 0.88);
+  border: 1px solid rgba(130, 170, 255, 0.34);
+  color: rgba(244, 246, 255, 0.94);
+  font-size: 12px;
+  line-height: 1.48;
+  text-align: center;
+  box-shadow: 0 12px 28px -8px rgba(0, 0, 0, 0.58);
+  opacity: 0;
+  transform: translate3d(0, 8px, 0) scale(0.94);
+  pointer-events: none;
+  transition:
+    opacity 0.32s var(--lusion-ease-out),
+    transform 0.38s var(--lusion-ease-out);
+}
+
+.theme-light #lusion-whale-root .whale-bubble {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(88, 128, 224, 0.32);
+  color: #141724;
+  box-shadow: 0 12px 26px -10px rgba(15, 23, 42, 0.18);
+}
+
+#lusion-whale-root .whale-bubble.is-open {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+#lusion-whale-root .whale-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: -8px;
+  padding: 4px 6px;
+  border-radius: 9999px;
+  background: rgba(14, 16, 24, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 10px 24px -8px rgba(0, 0, 0, 0.58);
+  pointer-events: auto;
+  opacity: 0;
+  transform: translate3d(0, 6px, 0);
+  transition:
+    opacity 0.28s ease,
+    transform 0.35s var(--lusion-ease-out),
+    border-color 0.28s ease;
+}
+
+.theme-light #lusion-whale-root .whale-controls {
+  background: rgba(248, 250, 255, 0.92);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+#lusion-whale-root:hover .whale-controls,
+#lusion-whale-root .whale-controls:focus-within {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  border-color: rgba(120, 168, 255, 0.42);
+}
+
+#lusion-whale-root .whale-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: rgba(236, 240, 255, 0.88);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  padding: 4px 9px;
+  border-radius: 9999px;
+  cursor: pointer;
+  transition: background-color 0.22s ease, color 0.22s ease;
+}
+
+.theme-light #lusion-whale-root .whale-btn {
+  color: #181c2a;
+}
+
+#lusion-whale-root .whale-btn:hover {
+  background: rgba(110, 160, 255, 0.2);
+  color: #ffffff;
+}
+
+.theme-light #lusion-whale-root .whale-btn:hover {
+  background: rgba(88, 130, 235, 0.14);
+  color: #1f4acc;
+}
+
+#lusion-whale-root .whale-btn.whale-hide:hover {
+  background: rgba(255, 110, 127, 0.22);
+  color: #ff8e9b;
+}
+
+/* Minimal floating summon pill when whale-girl is hidden */
+#lusion-whale-summon {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 9991;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px 6px 7px;
+  border-radius: 9999px;
+  background: rgba(15, 17, 26, 0.86);
+  border: 1px solid rgba(130, 170, 255, 0.34);
+  color: rgba(240, 244, 255, 0.9);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  box-shadow: 0 12px 26px -10px rgba(0, 0, 0, 0.6);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(0, 14px, 0) scale(0.9);
+  transition:
+    opacity 0.32s var(--lusion-ease-out),
+    transform 0.4s var(--lusion-ease-out),
+    border-color 0.25s ease,
+    box-shadow 0.3s ease;
+}
+
+.theme-light #lusion-whale-summon {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(88, 128, 224, 0.3);
+  color: #151926;
+}
+
+#lusion-whale-summon.is-visible {
+  opacity: 0.85;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+#lusion-whale-summon.is-visible:hover {
+  opacity: 1;
+  transform: translate3d(0, -2px, 0) scale(1.04);
+  border-color: rgba(120, 170, 255, 0.72);
+  box-shadow: 0 14px 30px -8px rgba(80, 130, 255, 0.35);
+}
+
+#lusion-whale-summon img {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #lusion-webgl-canvas,
+  #lusion-preloader,
+  .lusion-cursor-dot,
+  .lusion-cursor-ring,
+  .lusion-click-halo {
+    display: none !important;
+  }
+
+  .lusion-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
