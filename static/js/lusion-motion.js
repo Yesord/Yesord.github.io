@@ -41,6 +41,7 @@
     isLight: false,
     themeMix: 0,
     heroMix: 0,
+    transitionLock: false,
     hidden: document.hidden,
     headerEl: null,
     // Pre-cached card geometry for ZERO layout reflow inside 60fps rAF!
@@ -52,41 +53,72 @@
     const p = window.location.pathname || '/';
     const isHome = p === '/' || p === '/index.html' || p.indexOf('/page/') === 0;
     const isPost = p.indexOf('/post/') === 0;
+    const isAbout = p === '/about' || p === '/about/' || p.indexOf('/about/') === 0;
     document.documentElement.classList.toggle('lusion-is-home', isHome);
     document.documentElement.classList.toggle('lusion-is-post', isPost);
-    return { isHome, isPost };
+    document.documentElement.classList.toggle('lusion-is-about', isAbout);
+    return { isHome, isPost, isAbout };
+  }
+
+  function getDocTop(el) {
+    let top = 0;
+    let cur = el;
+    while (cur && cur !== document.body) {
+      top += cur.offsetTop || 0;
+      cur = cur.offsetParent;
+    }
+    return top;
   }
 
   function refreshMetrics() {
     detectRouteFlags();
     state.viewW = window.innerWidth || 1;
     state.viewH = window.innerHeight || 1;
-    const scrollY = window.scrollY || 0;
     state.maxScroll = Math.max(
       0,
       document.documentElement.scrollHeight - state.viewH
     );
     state.headerEl = document.querySelector('.header-container');
 
+    const isHome = document.documentElement.classList.contains('lusion-is-home');
     const halfW = state.viewW * 0.5;
+    const prevMap = new WeakMap();
+    for (let p = 0; p < state.kineticItems.length; p++) {
+      prevMap.set(state.kineticItems[p].el, state.kineticItems[p]);
+    }
+
     const kNodes = document.querySelectorAll(
       '.article-container, .sidebar-box'
     );
     state.kineticItems = [];
     for (let i = 0; i < kNodes.length; i++) {
       const el = kNodes[i];
-      const r = el.getBoundingClientRect();
-      if (r.width < 40 || r.height < 40) continue;
-      const cx = r.left + r.width * 0.5;
+      const w = el.offsetWidth;
+      const h = el.offsetHeight;
+      if (w < 40 || h < 40) continue;
+      const docTop = getDocTop(el);
+      const rect = el.getBoundingClientRect();
+      const cx = rect.left + rect.width * 0.5;
       // -1 = left column, 0 = center/full-width, +1 = right column
       const rawSide = (cx - halfW) / Math.max(state.viewW * 0.28, 120);
-      const side =
-        r.width > state.viewW * 0.65 ? 0 : clamp(rawSide, -1, 1);
+      const side = w > state.viewW * 0.65 ? 0 : clamp(rawSide, -1, 1);
+      const isScrubCard = isHome && el.matches('li.article-container:not(#link-card)');
+      if (isScrubCard) {
+        el.classList.add('lusion-scrub-card', 'is-visible');
+      }
+      const colIndex = side < -0.35 ? 0 : side > 0.35 ? 2 : 1;
+      const old = prevMap.get(el);
       state.kineticItems.push({
         el,
-        top: r.top + scrollY,
-        height: r.height,
-        side
+        top: docTop,
+        height: h,
+        side,
+        colIndex,
+        isScrubCard,
+        imgEl: el.querySelector('.article-thumbnail img'),
+        contentEl: el.querySelector('.article-content'),
+        unfold: old ? old.unfold : -1,
+        passedAbove: old ? Boolean(old.passedAbove) : false
       });
     }
 
@@ -96,12 +128,12 @@
     state.parallaxItems = [];
     for (let j = 0; j < imgNodes.length; j++) {
       const img = imgNodes[j];
-      const r = img.getBoundingClientRect();
-      if (r.height < 20) continue;
+      const h = img.offsetHeight;
+      if (h < 20) continue;
       state.parallaxItems.push({
         el: img,
-        top: r.top + scrollY,
-        height: r.height
+        top: getDocTop(img),
+        height: h
       });
     }
   }
@@ -758,7 +790,9 @@
       if (!kineticActive) return;
       kineticActive = false;
       for (let i = 0; i < state.kineticItems.length; i++) {
-        const el = state.kineticItems[i].el;
+        const item = state.kineticItems[i];
+        if (item.isScrubCard) continue;
+        const el = item.el;
         if (el.classList.contains('is-kinetic')) {
           el.classList.remove('is-kinetic');
           el.style.transform = '';
@@ -804,62 +838,164 @@
 
       const sv = velSpring;
       const absSv = Math.abs(sv);
-      const viewTop = y - 160;
-      const viewBottom = y + state.viewH + 160;
+      const isScrolling = absSv > 0.22 || Math.abs(velSpringV) > 0.45;
+      const normVel = isScrolling ? clamp(sv / 20, -1, 1) : 0;
+      const absImpulse = Math.abs(normVel);
+      const viewTop = y - 180;
+      const viewBottom = y + state.viewH + 180;
       const halfH = state.viewH * 0.5;
+      const smoothFactor = 1 - Math.exp(-12 * dt);
 
-      // Symmetric Inward 3D Perspective Tilt (Lusion Fig. 2 style!)
-      if (absSv > 0.25 || Math.abs(velSpringV) > 0.5) {
-        kineticActive = true;
-        // Normalized impulse (-1..+1) with responsive curve
-        const normVel = clamp(sv / 24, -1, 1);
+      if (isScrolling) kineticActive = true;
 
-        for (let i = 0; i < state.kineticItems.length; i++) {
-          const item = state.kineticItems[i];
-          const el = item.el;
-          if (!el.classList.contains('is-visible')) continue;
+      for (let i = 0; i < state.kineticItems.length; i++) {
+        const item = state.kineticItems[i];
+        const el = item.el;
+        const itemBottom = item.top + item.height;
 
-          const itemBottom = item.top + item.height;
-          if (itemBottom < viewTop || item.top > viewBottom) {
-            if (el.classList.contains('is-kinetic')) {
+        if (item.isScrubCard) {
+          // Bidirectional Lusion.co card unfolding:
+          // - Scrolling DOWN: unfolds from bottom edge -> stays 100% solid while passing upward (never disappears prematurely!)
+          // - Scrolling UP: rows that went completely above the viewport unfold smoothly as they re-enter from top edge!
+          const bStart = item.top - state.viewH * 1.02;
+          const bNatEnd = item.top - state.viewH * 0.50;
+          const bEnd = Math.min(bNatEnd, Math.max(bStart + 120, state.maxScroll - 50));
+          const bRaw = clamp((y - bStart) / Math.max(bEnd - bStart, 180), 0, 1);
+          const bLag = item.colIndex * 0.10;
+          const bProg = clamp((bRaw - bLag) / (1 - bLag), 0, 1);
+
+          // Track whether this card has completely exited above the viewport (itemBottom < y - 10)
+          if (itemBottom < y - 10) {
+            item.passedAbove = true;
+          }
+          let tProg = 1;
+          if (item.passedAbove && item.top >= state.viewH * 1.05) {
+            const tStart = itemBottom + 10;
+            const tEnd = Math.max(0, itemBottom - state.viewH * 0.36);
+            const tRaw = clamp((tStart - y) / Math.max(tStart - tEnd, 160), 0, 1);
+            const tLag = (2 - item.colIndex) * 0.08;
+            tProg = clamp((tRaw - tLag) / (1 - tLag), 0, 1);
+            if (tProg >= 0.995) item.passedAbove = false;
+          }
+
+          const targetE = Math.min(bProg, tProg);
+          const edgeSign = tProg < bProg ? -1 : 1;
+
+          if (item.unfold < 0) {
+            item.unfold = targetE;
+          } else {
+            item.unfold = lerp(item.unfold, targetE, smoothFactor);
+            if (Math.abs(item.unfold - targetE) < 0.002) item.unfold = targetE;
+          }
+
+          const u = 1 - Math.pow(1 - item.unfold, 2.4);
+          const inv = 1 - u;
+
+          // Progressive bidirectional clip-path unfolding
+          if (inv > 0.004) {
+            const cTop = (inv * (edgeSign > 0 ? 13 : 22)).toFixed(2);
+            const cSide = (inv * 4.2).toFixed(2);
+            const cBot = (inv * (edgeSign > 0 ? 22 : 13)).toFixed(2);
+            el.style.clipPath =
+              'inset(' + cTop + '% ' + cSide + '% ' + cBot + '% ' + cSide + '% round 1.35rem)';
+            el.classList.remove('is-unfolded');
+          } else if (el.style.clipPath !== '') {
+            el.style.clipPath = '';
+            el.classList.add('is-unfolded');
+          }
+
+          // Reverse-zoom cover image & caption unfold
+          if (item.imgEl) {
+            item.imgEl.style.setProperty('--img-unfold-s', (1 + inv * 0.15).toFixed(4));
+          }
+          if (item.contentEl) {
+            const capP = clamp((u - 0.22) / 0.78, 0, 1);
+            item.contentEl.style.opacity = capP.toFixed(3);
+            item.contentEl.style.transform =
+              capP < 0.995
+                ? 'translate3d(0,' + (edgeSign * (1 - capP) * 15).toFixed(1) + 'px,0)'
+                : '';
+          }
+
+          // Combine bidirectional 3D unfold + symmetric inward 3D scroll tilt (both UP & DOWN!)
+          const inView = itemBottom >= viewTop && item.top <= viewBottom;
+          const side = item.side;
+          const relY = clamp((item.top + item.height * 0.5 - y - halfH) / halfH, -1.2, 1.2);
+
+          const uTy = edgeSign * inv * 52;
+          const uTz = -inv * 44;
+          const uRx = edgeSign * inv * 11;
+          const uScale = 0.91 + 0.09 * u;
+
+          const kScale = inView && isScrolling ? u : 0;
+          const rotY = -side * (absImpulse * 12.0) * kScale;
+          const rotZ = side * normVel * 3.4 * kScale;
+          const rotX = uRx + (-normVel * 7.2 + relY * absImpulse * 3.6) * kScale;
+          const transZ = uTz - absImpulse * (20 + Math.abs(side) * 15) * kScale;
+          const transY = uTy - normVel * (7 + Math.abs(side) * 5.5) * kScale;
+
+          if (inv > 0.004 || (inView && isScrolling)) {
+            el.classList.add('is-kinetic');
+            el.style.opacity = (0.16 + u * 0.84).toFixed(3);
+            el.style.transform =
+              'perspective(1050px) translate3d(0,' +
+              transY.toFixed(2) +
+              'px,' +
+              transZ.toFixed(1) +
+              'px) rotateX(' +
+              rotX.toFixed(2) +
+              'deg) rotateY(' +
+              rotY.toFixed(2) +
+              'deg) rotateZ(' +
+              rotZ.toFixed(2) +
+              'deg) scale(' +
+              uScale.toFixed(4) +
+              ')';
+          } else {
+            el.style.opacity = '1';
+            if (el.classList.contains('is-kinetic') || el.style.transform !== '') {
               el.classList.remove('is-kinetic');
               el.style.transform = '';
             }
-            continue;
           }
-
-          el.classList.add('is-kinetic');
-
-          // Position relative to viewport center (-1 top .. +1 bottom)
-          const relY = clamp((item.top + item.height * 0.5 - y - halfH) / halfH, -1.2, 1.2);
-          const side = item.side; // -1 left, 0 center, +1 right
-
-          // Both left & right columns tilt SYMMETRICALLY INWARD toward center!
-          // Left (side < 0): rotateY > 0, rotateZ < 0 (when scrolling down)
-          // Right (side > 0): rotateY < 0, rotateZ > 0 (mirror symmetric!)
-          const absImpulse = Math.abs(normVel);
-          const dir = normVel >= 0 ? 1 : -1;
-
-          const rotY = -side * (absImpulse * 11.5);             // strong 3D inward perspective fold
-          const rotZ = side * normVel * 3.1;                    // symmetric V-tilt toward center (Fig. 2!)
-          const rotX = -normVel * 6.5 + relY * absImpulse * 3.5; // 3D pitch depth
-          const transZ = -absImpulse * (18 + Math.abs(side) * 14);
-          const transY = -normVel * (6 + Math.abs(side) * 5);
-
-          el.style.transform =
-            'perspective(1050px) translate3d(0,' +
-            transY.toFixed(2) +
-            'px,' +
-            transZ.toFixed(1) +
-            'px) rotateX(' +
-            rotX.toFixed(2) +
-            'deg) rotateY(' +
-            rotY.toFixed(2) +
-            'deg) rotateZ(' +
-            rotZ.toFixed(2) +
-            'deg)';
+          continue;
         }
 
+        // Non-home cards (e.g. /links, /archives, post prev/next): symmetric inward 3D scroll tilt (both UP & DOWN!)
+        if (!isScrolling) continue;
+        if (!el.classList.contains('is-visible')) continue;
+        if (itemBottom < viewTop || item.top > viewBottom) {
+          if (el.classList.contains('is-kinetic')) {
+            el.classList.remove('is-kinetic');
+            el.style.transform = '';
+          }
+          continue;
+        }
+
+        el.classList.add('is-kinetic');
+        const relY = clamp((item.top + item.height * 0.5 - y - halfH) / halfH, -1.2, 1.2);
+        const side = item.side;
+        const rotY = -side * (absImpulse * 12.0);
+        const rotZ = side * normVel * 3.4;
+        const rotX = -normVel * 7.2 + relY * absImpulse * 3.6;
+        const transZ = -absImpulse * (20 + Math.abs(side) * 15);
+        const transY = -normVel * (7 + Math.abs(side) * 5.5);
+
+        el.style.transform =
+          'perspective(1050px) translate3d(0,' +
+          transY.toFixed(2) +
+          'px,' +
+          transZ.toFixed(1) +
+          'px) rotateX(' +
+          rotX.toFixed(2) +
+          'deg) rotateY(' +
+          rotY.toFixed(2) +
+          'deg) rotateZ(' +
+          rotZ.toFixed(2) +
+          'deg)';
+      }
+
+      if (isScrolling) {
         // Pure arithmetic viewport parallax for cover images (ZERO layout reflow!)
         for (let j = 0; j < state.parallaxItems.length; j++) {
           const pItem = state.parallaxItems[j];
@@ -1146,6 +1282,14 @@
       els.forEach((el) => {
         if (el.dataset.lusionBound === '1') return;
         el.dataset.lusionBound = '1';
+        // Home blog cards use continuous scroll-scrub unfolding instead of binary IO reveal
+        if (
+          document.documentElement.classList.contains('lusion-is-home') &&
+          el.matches('li.article-container:not(#link-card)')
+        ) {
+          el.classList.add('lusion-scrub-card', 'is-visible');
+          return;
+        }
         el.classList.add('lusion-reveal');
 
         const rect = el.getBoundingClientRect();
@@ -1974,21 +2118,30 @@
   }
 
   /* ========================================================================
-     MODULE 8: Editorial "ARTICLE" Section Heading (Lusion Fig. 3 style)
+     MODULE 8: Scroll-Scrubbed Progressive "ARTICLE" Heading (Lusion style)
+     - Letters fan out, tilt up, and unmask 1:1 with continuous scroll position!
      ======================================================================== */
   function initArticleHeading() {
     let headingEl = null;
-    let observer = null;
+    let chars = [];
+    let noteLines = [];
+    let headingTop = 0;
+    let smoothP = -1;
 
     function unmount() {
-      if (observer) {
-        observer.disconnect();
-        observer = null;
-      }
       if (headingEl && headingEl.parentNode) {
         headingEl.parentNode.removeChild(headingEl);
       }
       headingEl = null;
+      chars = [];
+      noteLines = [];
+      smoothP = -1;
+    }
+
+    function refreshHeadingPos() {
+      if (headingEl && document.body.contains(headingEl)) {
+        headingTop = getDocTop(headingEl);
+      }
     }
 
     function syncMount() {
@@ -2001,12 +2154,19 @@
         return;
       }
 
-      if (headingEl && document.body.contains(headingEl)) return;
+      if (headingEl && document.body.contains(headingEl)) {
+        refreshHeadingPos();
+        return;
+      }
 
       headingEl = document.createElement('header');
       headingEl.id = 'lusion-article-heading';
+      const titleHTML = 'ARTICLE'
+        .split('')
+        .map((c) => '<span class="lusion-art-char">' + c + '</span>')
+        .join('');
       headingEl.innerHTML =
-        '<h2 class="lusion-section-title"><span>ARTICLE</span></h2>' +
+        '<h2 class="lusion-section-title" aria-label="ARTICLE">' + titleHTML + '</h2>' +
         '<p class="lusion-section-note">' +
           '<span><i>A COLLECTION OF RESEARCH NOTES,</i></span>' +
           '<span><i>SYSTEM EXPERIMENTS AND TECHNICAL</i></span>' +
@@ -2014,31 +2174,281 @@
         '</p>';
 
       grid.parentNode.insertBefore(headingEl, grid);
+      chars = Array.from(headingEl.querySelectorAll('.lusion-art-char'));
+      noteLines = Array.from(headingEl.querySelectorAll('.lusion-section-note i'));
+      smoothP = -1;
+      refreshHeadingPos();
+    }
 
-      observer = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((entry) => {
-            if (entry.isIntersecting) {
-              headingEl.classList.add('is-inview');
-            } else if (entry.boundingClientRect.top > window.innerHeight) {
-              headingEl.classList.remove('is-inview');
-            }
-          });
-        },
-        { threshold: 0.15 }
-      );
-      observer.observe(headingEl);
+    function updateHeading(dt) {
+      if (!headingEl || !chars.length) return;
+      if (headingTop <= 0) refreshHeadingPos();
 
-      // Immediately reveal if already visible in viewport (e.g. /page/2)
-      const rect = headingEl.getBoundingClientRect();
-      if (rect.top < state.viewH * 0.96) {
-        requestAnimationFrame(() => {
-          if (headingEl) headingEl.classList.add('is-inview');
-        });
+      // Scroll DOWN: unfolds 0 -> 1 and stays 100% solid (never disappears going down!)
+      // Scroll BACK UP toward Hero: folds back & disappears cleanly (1 -> 0)!
+      const y = state.scrollY;
+      const startY = headingTop - state.viewH * 0.96;
+      const endY = headingTop - state.viewH * 0.52;
+      const span = Math.max(endY - startY, 180);
+      const rawP = clamp((y - startY) / span, 0, 1);
+
+      if (smoothP < 0) {
+        smoothP = rawP;
+      } else {
+        smoothP = lerp(smoothP, rawP, 1 - Math.exp(-12 * dt));
+        if (Math.abs(smoothP - rawP) < 0.0015) smoothP = rawP;
+      }
+
+      const n = chars.length;
+      const mid = (n - 1) * 0.5;
+      for (let i = 0; i < n; i++) {
+        const cp = clamp((smoothP - i * 0.062) / 0.56, 0, 1);
+        const e = 1 - Math.pow(1 - cp, 3);
+        const inv = 1 - e;
+        if (inv < 0.003) {
+          chars[i].style.opacity = '1';
+          chars[i].style.transform = 'none';
+        } else {
+          const ty = (inv * 105).toFixed(2);
+          const tx = (inv * (i - mid) * -7.5).toFixed(2);
+          const rx = (inv * -36).toFixed(2);
+          const sy = (0.76 + 0.24 * e).toFixed(4);
+          chars[i].style.opacity = clamp(cp * 1.45, 0, 1).toFixed(3);
+          chars[i].style.transform =
+            'translate3d(' + tx + 'px,' + ty + '%,0) rotateX(' + rx + 'deg) scaleY(' + sy + ')';
+        }
+      }
+
+      for (let j = 0; j < noteLines.length; j++) {
+        const np = clamp((smoothP - (0.24 + j * 0.11)) / 0.52, 0, 1);
+        const ne = 1 - Math.pow(1 - np, 3);
+        const nInv = 1 - ne;
+        noteLines[j].style.opacity = clamp(np * 1.35, 0, 1).toFixed(3);
+        noteLines[j].style.transform =
+          nInv < 0.003 ? 'none' : 'translate3d(0,' + (nInv * 112).toFixed(1) + '%,0)';
       }
     }
 
-    return { syncMount, unmount };
+    window.addEventListener('resize', refreshHeadingPos, { passive: true });
+    return { syncMount, unmount, refreshHeadingPos, updateHeading };
+  }
+
+  /* ========================================================================
+     MODULE 8B: Lusion.co Shared-Element Cover Expand -> Masked Backdrop -> Article Unfold
+     ======================================================================== */
+  function initCoverPostTransition() {
+    let pendingCover = null;
+    let overlayEl = null;
+    let backdropEl = null;
+    let activeTimers = [];
+
+    function clearTimers() {
+      for (let i = 0; i < activeTimers.length; i++) clearTimeout(activeTimers[i]);
+      activeTimers = [];
+    }
+
+    function removeOverlay() {
+      if (overlayEl && overlayEl.parentNode) {
+        overlayEl.parentNode.removeChild(overlayEl);
+      }
+      overlayEl = null;
+    }
+
+    function removeBackdrop() {
+      if (!backdropEl) return;
+      const el = backdropEl;
+      backdropEl = null;
+      el.classList.remove('is-active');
+      setTimeout(() => {
+        if (el.parentNode) el.parentNode.removeChild(el);
+      }, 650);
+    }
+
+    function mountBackdrop(src) {
+      if (!src) return;
+      if (backdropEl && backdropEl.parentNode) {
+        backdropEl.parentNode.removeChild(backdropEl);
+      }
+      backdropEl = document.createElement('div');
+      backdropEl.id = 'lusion-post-backdrop';
+      backdropEl.setAttribute('aria-hidden', 'true');
+      backdropEl.innerHTML =
+        '<img src="' + src.replace(/"/g, '&quot;') + '" alt="" />' +
+        '<div class="lpb-mask"></div>';
+
+      const oilCanvas = document.getElementById('lusion-webgl-canvas');
+      if (oilCanvas && oilCanvas.parentNode) {
+        oilCanvas.parentNode.insertBefore(backdropEl, oilCanvas.nextSibling);
+      } else {
+        document.body.insertBefore(backdropEl, document.body.firstChild);
+      }
+    }
+
+    // Capture clicked article cover rect & src synchronously before Vue Router navigates
+    document.addEventListener(
+      'click',
+      (e) => {
+        const card =
+          e.target && e.target.closest
+            ? e.target.closest('.article-container:not(#link-card)')
+            : null;
+        if (!card) return;
+        const thumb = card.querySelector('.article-thumbnail, .feature-thumbnail');
+        const img = thumb ? thumb.querySelector('img') : null;
+        if (!thumb || !img) return;
+        const src = img.currentSrc || img.getAttribute('src') || '';
+        if (!src) return;
+        const r = thumb.getBoundingClientRect();
+        pendingCover = {
+          src,
+          rect: { left: r.left, top: r.top, width: r.width, height: r.height },
+          ts: performance.now()
+        };
+      },
+      true
+    );
+
+    function hasFreshCover() {
+      return Boolean(pendingCover && performance.now() - pendingCover.ts < 900);
+    }
+
+    function startCoverTransition() {
+      clearTimers();
+      removeOverlay();
+
+      const data = hasFreshCover() ? pendingCover : null;
+      pendingCover = null;
+      if (!data) return false;
+
+      const root = document.documentElement;
+      root.classList.add('lusion-cover-nav', 'lusion-post-unfolding');
+      root.classList.remove('lusion-post-unfolded');
+      // Pause background WebGL oil paint during the 580ms cover flight for locked 60/120 FPS!
+      state.transitionLock = true;
+
+      overlayEl = document.createElement('div');
+      overlayEl.id = 'lusion-cover-transition';
+      overlayEl.setAttribute('aria-hidden', 'true');
+
+      // Pure GPU FLIP inverse matrix (100vw x 100vh layer scaled to exact card rect -> ZERO layout/paint!)
+      const vw = Math.max(state.viewW, 1);
+      const vh = Math.max(state.viewH, 1);
+      const sx = clamp(data.rect.width / vw, 0.05, 1);
+      const sy = clamp(data.rect.height / vh, 0.05, 1);
+      const tx = data.rect.left + data.rect.width * 0.5 - vw * 0.5;
+      const ty = data.rect.top + data.rect.height * 0.5 - vh * 0.5;
+
+      const frame = document.createElement('div');
+      frame.className = 'lct-frame is-initial';
+      frame.style.transform =
+        'translate3d(' +
+        tx.toFixed(1) +
+        'px,' +
+        ty.toFixed(1) +
+        'px,0) scale3d(' +
+        sx.toFixed(4) +
+        ',' +
+        sy.toFixed(4) +
+        ',1)';
+
+      const img = document.createElement('img');
+      img.className = 'lct-img';
+      img.src = data.src;
+      img.decoding = 'sync';
+      img.alt = '';
+
+      const mask = document.createElement('div');
+      mask.className = 'lct-mask';
+
+      frame.appendChild(img);
+      frame.appendChild(mask);
+      overlayEl.appendChild(frame);
+      document.body.appendChild(overlayEl);
+
+      // Prepare persistent masked cover backdrop behind the article
+      mountBackdrop(data.src);
+
+      // Commit initial FLIP transform on GPU, then launch 100% compositor-thread expand!
+      void frame.offsetWidth;
+      requestAnimationFrame(() => {
+        frame.classList.remove('is-initial');
+        frame.classList.add('is-expanded');
+      });
+
+      // Wait until GPU cover flight finishes (~560ms) AND post DOM is mounted, then unfold article!
+      const startedAt = performance.now();
+      let revealed = false;
+
+      function unveilArticle() {
+        if (revealed) return;
+        revealed = true;
+        state.transitionLock = false;
+        window.scrollTo(0, 0);
+        if (backdropEl) backdropEl.classList.add('is-active');
+        if (frame) frame.classList.add('is-dissolving');
+
+        requestAnimationFrame(() => {
+          root.classList.remove('lusion-post-unfolding');
+          root.classList.add('lusion-post-unfolded');
+        });
+
+        activeTimers.push(
+          setTimeout(() => {
+            removeOverlay();
+            root.classList.remove('lusion-cover-nav');
+          }, 520)
+        );
+        activeTimers.push(
+          setTimeout(() => {
+            root.classList.remove('lusion-post-unfolded');
+            refreshMetrics();
+          }, 1050)
+        );
+      }
+
+      function waitReady() {
+        if (revealed) return;
+        const elapsed = performance.now() - startedAt;
+        const hasPost = Boolean(
+          document.querySelector('.post-header') && document.querySelector('.post-html')
+        );
+        if ((elapsed >= 560 && hasPost) || elapsed >= 1250) {
+          unveilArticle();
+        } else {
+          requestAnimationFrame(waitReady);
+        }
+      }
+
+      requestAnimationFrame(waitReady);
+      return true;
+    }
+
+    function updateBackdrop() {
+      if (!backdropEl || !backdropEl.classList.contains('is-active')) return;
+      // Gently let the masked cover recede & subtly parallax as reader scrolls up/down
+      const ratio = clamp(state.scrollY / Math.max(state.viewH * 1.4, 700), 0, 1);
+      const fade = clamp(1 - ratio * 0.55, 0.38, 1);
+      backdropEl.style.opacity = fade.toFixed(3);
+      const bImg = backdropEl.firstElementChild;
+      if (bImg) {
+        const py = (-ratio * 24).toFixed(1);
+        bImg.style.transform = 'translate3d(0,' + py + 'px,0) scale3d(1.04,1.04,1)';
+      }
+    }
+
+    function onLeavePost() {
+      clearTimers();
+      state.transitionLock = false;
+      removeOverlay();
+      removeBackdrop();
+      document.documentElement.classList.remove(
+        'lusion-cover-nav',
+        'lusion-post-unfolding',
+        'lusion-post-unfolded'
+      );
+    }
+
+    return { hasFreshCover, startCoverTransition, updateBackdrop, onLeavePost };
   }
 
   /* ========================================================================
@@ -2171,6 +2581,122 @@
   }
 
   /* ========================================================================
+     MODULE 10B: Editorial About Page (/about) — Live Clock, Stagger Reveal & Portrait Parallax
+     ======================================================================== */
+  function initAboutPage() {
+    let aboutRoot = null;
+    let clockEl = null;
+    let portraitImg = null;
+    let portraitTop = 0;
+    let portraitH = 1;
+    let clockTimer = null;
+    let io = null;
+
+    function updateClock() {
+      if (!clockEl || !document.body.contains(clockEl)) return;
+      try {
+        const str = new Intl.DateTimeFormat('en-GB', {
+          timeZone: 'Asia/Shanghai',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: false
+        }).format(new Date());
+        clockEl.textContent = str;
+      } catch (e) {
+        const d = new Date();
+        clockEl.textContent = d.toTimeString().slice(0, 8);
+      }
+    }
+
+    function teardown() {
+      if (clockTimer) {
+        clearInterval(clockTimer);
+        clockTimer = null;
+      }
+      if (io) {
+        io.disconnect();
+        io = null;
+      }
+      aboutRoot = null;
+      clockEl = null;
+      portraitImg = null;
+    }
+
+    function refreshPortrait() {
+      if (portraitImg && document.body.contains(portraitImg)) {
+        const frame = portraitImg.parentElement;
+        portraitTop = getDocTop(frame || portraitImg);
+        portraitH = Math.max((frame || portraitImg).offsetHeight, 200);
+      }
+    }
+
+    function syncMount() {
+      const root = document.querySelector('.db-about');
+      if (!root) {
+        if (aboutRoot) teardown();
+        return;
+      }
+      if (root === aboutRoot) {
+        refreshPortrait();
+        return;
+      }
+
+      teardown();
+      aboutRoot = root;
+      clockEl = root.querySelector('#db-live-clock');
+      portraitImg = root.querySelector('.db-portrait-img');
+
+      updateClock();
+      clockTimer = setInterval(updateClock, 1000);
+      refreshPortrait();
+
+      requestAnimationFrame(() => {
+        if (aboutRoot) aboutRoot.classList.add('is-mounted');
+      });
+
+      const reveals = Array.from(root.querySelectorAll('.db-reveal'));
+      io = new IntersectionObserver(
+        (entries) => {
+          let st = 0;
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              const el = entry.target;
+              el.style.setProperty('--db-delay', Math.min(st * 65, 260) + 'ms');
+              el.classList.add('is-inview');
+              io.unobserve(el);
+              st++;
+            }
+          });
+        },
+        { threshold: 0.08, rootMargin: '0px 0px -24px 0px' }
+      );
+
+      let topSt = 0;
+      reveals.forEach((el) => {
+        const rect = el.getBoundingClientRect();
+        if (rect.top < state.viewH * 0.96) {
+          el.style.setProperty('--db-delay', Math.min(topSt * 65, 260) + 'ms');
+          topSt++;
+          requestAnimationFrame(() => el.classList.add('is-inview'));
+        } else {
+          io.observe(el);
+        }
+      });
+    }
+
+    function updateAbout() {
+      if (!portraitImg || !aboutRoot) return;
+      const centerY = portraitTop + portraitH * 0.5;
+      const norm = clamp((centerY - state.scrollY - state.viewH * 0.5) / Math.max(state.viewH * 0.65, 200), -1, 1);
+      portraitImg.style.setProperty('--db-py', (norm * -22).toFixed(1) + 'px');
+    }
+
+    window.addEventListener('resize', refreshPortrait, { passive: true });
+    return { syncMount, updateAbout };
+  }
+
+  /* ========================================================================
      BOOTSTRAP & UNIFIED 60 FPS RAF LOOP
      ======================================================================== */
   function boot() {
@@ -2206,14 +2732,19 @@
     const updateJelly = initJellyWindows();
     const flowerHero = initFlowerHero();
     const articleHeading = initArticleHeading();
+    const coverTransition = initCoverPostTransition();
     const footerMonument = initFooterMonument();
+    const aboutPage = initAboutPage();
 
     let resizeTimer = null;
     window.addEventListener(
       'resize',
       () => {
         if (resizeTimer) clearTimeout(resizeTimer);
-        resizeTimer = setTimeout(refreshMetrics, 120);
+        resizeTimer = setTimeout(() => {
+          refreshMetrics();
+          if (articleHeading) articleHeading.refreshHeadingPos();
+        }, 120);
       },
       { passive: true }
     );
@@ -2222,6 +2753,7 @@
       if (flowerHero) flowerHero.syncMount();
       if (articleHeading) articleHeading.syncMount();
       if (footerMonument) footerMonument.mount();
+      if (aboutPage) aboutPage.syncMount();
       // Gracefully replace any broken external friend avatar [?] icon with a clean monogram circle
       document.querySelectorAll('.links-group-avatar img').forEach((img) => {
         if (img.dataset.lusionErrBound === '1') return;
@@ -2243,10 +2775,27 @@
 
     const pageFlip = initJellyPageFlip(
       (nextPath, dir) => {
+        const isGoingToPost = nextPath.indexOf('/post/') === 0;
+        const usedCover =
+          isGoingToPost && coverTransition && coverTransition.startCoverTransition();
+
+        if (!isGoingToPost && coverTransition) {
+          coverTransition.onLeavePost();
+        }
+
         // Slide the Home flower canvas completely off-screen in lockstep with the leaving page!
+        // (If entering a post via full-bleed cover expand, unmount flower cleanly behind the cover.)
         if (flowerHero) {
           if (nextPath !== '/' && nextPath !== '/index.html') {
-            flowerHero.slideOut(dir);
+            if (usedCover) {
+              setTimeout(() => {
+                if (window.location.pathname !== '/' && window.location.pathname !== '/index.html') {
+                  flowerHero.unmount();
+                }
+              }, 260);
+            } else {
+              flowerHero.slideOut(dir);
+            }
           } else {
             flowerHero.markPendingSlideIn();
           }
@@ -2298,12 +2847,17 @@
       state.instantVelX *= 0.72;
       state.instantVelY *= 0.72;
 
-      if (pageFlip) pageFlip.updatePageFlip(dt);
-      if (scrollCtrl) scrollCtrl.updateScroll(dt);
-      if (flowerHero) flowerHero.updateFlower(now, dt);
-      if (renderOilPaint) renderOilPaint(now, dt);
+      if (!state.transitionLock) {
+        if (pageFlip) pageFlip.updatePageFlip(dt);
+        if (scrollCtrl) scrollCtrl.updateScroll(dt);
+        if (articleHeading) articleHeading.updateHeading(dt);
+        if (coverTransition) coverTransition.updateBackdrop();
+        if (aboutPage) aboutPage.updateAbout();
+        if (flowerHero) flowerHero.updateFlower(now, dt);
+        if (renderOilPaint) renderOilPaint(now, dt);
+        if (updateJelly) updateJelly(dt);
+      }
       if (updateCursor) updateCursor(dt);
-      if (updateJelly) updateJelly(dt);
     }
 
     requestAnimationFrame(frame);
