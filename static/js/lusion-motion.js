@@ -51,9 +51,9 @@
 
   function detectRouteFlags() {
     const p = window.location.pathname || '/';
-    const isHome = p === '/' || p === '/index.html' || p.indexOf('/page/') === 0;
+    const isHome = p === '/' || p === '/index.html' || /^\/page\/\d+\/?$/.test(p);
     const isPost = p.indexOf('/post/') === 0;
-    const isAbout = p === '/about' || p === '/about/' || p.indexOf('/about/') === 0;
+    const isAbout = p === '/about' || p === '/about/' || p.indexOf('/about/') === 0 || /^\/page\/friend-apply\/?$/.test(p);
     document.documentElement.classList.toggle('lusion-is-home', isHome);
     document.documentElement.classList.toggle('lusion-is-post', isPost);
     document.documentElement.classList.toggle('lusion-is-about', isAbout);
@@ -144,56 +144,6 @@
     state.isLight =
       el.classList.contains('theme-light') ||
       document.body.classList.contains('theme-light');
-  }
-
-  /* ========================================================================
-     MODULE 1: Minimal Editorial Opening Curtain
-     ======================================================================== */
-  function initPreloader() {
-    if (document.getElementById('lusion-preloader')) return;
-
-    const curtain = document.createElement('div');
-    curtain.id = 'lusion-preloader';
-    curtain.setAttribute('aria-hidden', 'true');
-    curtain.innerHTML =
-      '<div class="lusion-pre-wordmark"><span>YESORD</span></div>' +
-      '<div class="lusion-pre-track"><div class="lusion-pre-bar"></div></div>' +
-      '<div class="lusion-pre-meta">00</div>';
-
-    document.body.appendChild(curtain);
-
-    const bar = curtain.querySelector('.lusion-pre-bar');
-    const meta = curtain.querySelector('.lusion-pre-meta');
-    const start = performance.now();
-    const duration = 450;
-    let dismissed = false;
-
-    function dismiss() {
-      if (dismissed) return;
-      dismissed = true;
-      curtain.classList.add('is-leaving');
-      setTimeout(() => {
-        if (curtain.parentNode) curtain.parentNode.removeChild(curtain);
-      }, 840);
-    }
-
-    function step(now) {
-      const t = clamp((now - start) / duration, 0, 1);
-      const eased = 1 - Math.pow(1 - t, 3.2);
-      if (bar) bar.style.transform = 'scaleX(' + eased.toFixed(4) + ')';
-      if (meta) {
-        const pct = Math.round(eased * 100);
-        meta.textContent = pct < 10 ? '0' + pct : String(pct);
-      }
-      if (t < 1) {
-        requestAnimationFrame(step);
-      } else {
-        setTimeout(dismiss, 70);
-      }
-    }
-
-    requestAnimationFrame(step);
-    setTimeout(dismiss, 1200);
   }
 
   /* ========================================================================
@@ -1734,6 +1684,11 @@
         if (canvas3d) canvas3d.classList.add('is-ready');
       };
       img.src = '/static/img/hero-flower.png?v=13';
+      if (window.SiteLoader) window.SiteLoader.track(new Promise(resolve => {
+        img.addEventListener('load', resolve, { once: true });
+        img.addEventListener('error', resolve, { once: true });
+        if (img.complete) resolve();
+      }));
 
       // Build Pass 2 programs & 128x128 ping-pong FBO for top-layer mouse impasto strokes
       function makeProg(vsSrc, fsSrc) {
@@ -2724,7 +2679,6 @@
 
     refreshMetrics();
     detectLightTheme();
-    initPreloader();
 
     const renderOilPaint = initWebGLOilPaint();
     const updateCursor = initCursorAndMagnetics();

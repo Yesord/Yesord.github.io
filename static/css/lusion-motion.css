@@ -647,10 +647,47 @@ li.article-container:not(#link-card) {
 
 .article-container > .article .article-content span b.article-tag,
 .article-container > .feature-article .feature-content span b.article-tag {
-  padding: 1px 6px !important;
-  border-radius: 4px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 3px !important;
+  padding: 2px 7px !important;
+  border-radius: 999px !important;
   font-size: 10px !important;
+  line-height: 1.2 !important;
+  margin-right: 4px !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+  overflow: visible !important;
+  color: #fff6f7 !important;
+}
+
+.article-container > .article .article-content span b.article-tag::after,
+.article-container > .feature-article .feature-content span b.article-tag::after {
+  border-radius: 999px !important;
+  opacity: 0.78 !important;
+}
+
+.theme-light .article-container > .article .article-content span b.article-tag::after,
+.theme-light .article-container > .feature-article .feature-content span b.article-tag::after {
+  background: linear-gradient(135deg, #d94662, #e85d52) !important;
+  opacity: 0.96 !important;
+}
+
+.article-container > .article .article-content span b.article-tag span,
+.article-container > .feature-article .feature-content span b.article-tag span {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 3px !important;
+  margin-left: 0 !important;
+  font-size: 10px !important;
+  line-height: 1.2 !important;
+}
+
+.article-container > .article .article-content span b.article-tag span span,
+.article-container > .feature-article .feature-content span b.article-tag span span {
   margin-right: 0 !important;
+  opacity: 1 !important;
+  transition: none !important;
 }
 
 .article-container > .article .article-content span ul,
@@ -1843,6 +1880,39 @@ html.lusion-post-unfolded #comments {
   border-radius: 50%;
   object-fit: cover;
   display: block;
+}
+
+@media (max-width: 768px) {
+  #lusion-whale-root {
+    right: 6px;
+    bottom: 8px;
+    width: 118px;
+  }
+
+  #lusion-whale-root .whale-stage,
+  #lusion-whale-root .whale-stage canvas {
+    width: 118px !important;
+    height: 118px !important;
+  }
+
+  #lusion-whale-root .whale-bubble {
+    max-width: 176px;
+    padding: 6px 10px;
+    font-size: 11px;
+    line-height: 1.4;
+    margin-bottom: 4px;
+  }
+
+  #lusion-whale-root .whale-controls {
+    padding: 3px 5px;
+    gap: 3px;
+  }
+
+  #lusion-whale-root .whale-btn {
+    width: 22px;
+    height: 22px;
+    font-size: 11px;
+  }
 }
 
 /* --------------------------------------------------------------------------

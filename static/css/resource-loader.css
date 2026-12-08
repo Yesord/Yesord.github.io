@@ -1,0 +1,58 @@
+/* Pixel-edged top/bottom shutters. The page stays rendered below the mask. */
+html.site-loading { overflow: hidden !important; background: #090a0f; }
+html.site-transitioning { overflow: hidden !important; }
+html.site-loading body > :not(#site-resource-loader):not(script):not(style) { opacity: 0 !important; pointer-events: none !important; }
+#site-resource-loader {
+  position: fixed; inset: 0; z-index: 2147483647; isolation: isolate;
+  color: #f8f8fb; pointer-events: auto;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+#site-resource-loader.is-idle { pointer-events: none; visibility: hidden; }
+#site-resource-loader .resource-panels { position: absolute; inset: 0; pointer-events: none; }
+#site-resource-loader .resource-shutter {
+  position: absolute;
+  left: calc(var(--column) * 100% / 24);
+  width: calc(100% / 24 + 1px);
+  background: #111;
+  transform: translate3d(0,0,0);
+  transition: transform 520ms cubic-bezier(.76,0,.24,1) var(--close-delay);
+}
+#site-resource-loader .resource-shutter-top { top: 0; height: calc(50% + clamp(-26px,var(--seam),26px) + 2px); }
+#site-resource-loader .resource-shutter-bottom { bottom: 0; height: calc(50% - clamp(-26px,var(--seam),26px) + 2px); }
+#site-resource-loader.is-open .resource-shutter {
+  transition-duration: 780ms;
+  transition-timing-function: cubic-bezier(.76,0,.24,1);
+  transition-delay: calc(100ms + var(--open-delay));
+}
+#site-resource-loader.is-open .resource-shutter-top { transform: translate3d(0,-103%,0); }
+#site-resource-loader.is-open .resource-shutter-bottom { transform: translate3d(0,103%,0); }
+#site-resource-loader:not(.is-idle) .resource-shutter { will-change: transform; }
+#site-resource-loader .resource-content {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  opacity: 0; transition: opacity 120ms ease; pointer-events: none;
+}
+#site-resource-loader[data-phase="loading"] .resource-content { opacity: 1; transition-delay: 80ms; }
+#site-resource-loader .resource-word {
+  display: flex; gap: .18em; padding-left: .18em;
+  font-size: clamp(42px,8vw,92px); font-weight: 400; line-height: 1.15;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+#site-resource-loader .resource-glyph { display: inline-block; position: relative; color: rgba(255,255,255,.10); }
+#site-resource-loader .resource-glyph::after {
+  content: attr(data-letter); position: absolute; inset: 0; color: #f8f8fb;
+  clip-path: inset(0 calc(100% - var(--letter-fill,0%)) 0 0);
+  transition: clip-path 220ms ease;
+}
+/* Only header navigation uses this mask. Post cover transitions remain independent. */
+html.site-shutter-route #App-Container > .relative.z-10 > [class*="fade-slide-y-"] {
+  transition: none !important; transform: none !important; opacity: 1 !important;
+}
+html.site-shutter-route #lusion-flower-3d.is-ready {
+  transition: none !important; transform: none !important; opacity: 1 !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  #site-resource-loader .resource-shutter,
+  #site-resource-loader .resource-content,
+  #site-resource-loader .resource-glyph::after { transition: none !important; }
+}

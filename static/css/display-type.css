@@ -1,0 +1,27 @@
+/* Display typeface used by lusion.co. Keep navigation and reading text unchanged. */
+@font-face {
+  font-family: 'Aeonik';
+  src: url('/static/fonts/Aeonik-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+:root {
+  --studio-display-font: 'Aeonik', 'DM Sans', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+.lusion-hero-line,
+#lusion-article-heading .lusion-section-title,
+html.studio-is-links .post-header .post-title,
+.friend-hero-heading > p,
+.db-about .db-hero-title,
+.db-about .db-section-title,
+.friend-apply-page .apply-owner-name,
+.friend-apply-page .apply-message-title {
+  font-family: var(--studio-display-font) !important;
+  font-weight: 400 !important;
+  font-synthesis: none;
+  font-kerning: normal;
+  letter-spacing: -0.02em !important;
+  word-spacing: normal !important;
+  line-height: 1;
+}

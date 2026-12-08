@@ -1,0 +1,5 @@
+Typeface: Aeonik Regular
+Source: https://lusion.co/assets/fonts/Aeonik-Regular.woff2
+Reference stylesheet: https://lusion.co/_astro/about.CNa9RfUh.css
+Retrieved: 2026-12-03
+The downloaded font binary is unmodified and retains its original metadata.

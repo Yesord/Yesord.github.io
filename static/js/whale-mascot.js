@@ -27,7 +27,7 @@
   const GREETINGS = [
     '你好呀，欢迎来到 Yesord 的博客~',
     '拖动背景可以涂抹油画哦！',
-    '点我可以触发不同小动作，右下角可以随时隐藏我~',
+    '点我可以触发小动作，顶栏鲸鱼按钮可以随时呼唤我~',
     'El Psy Congroo！今天科研顺利吗？'
   ];
 
@@ -158,6 +158,10 @@
     }
   }
 
+  function notifyState() {
+    window.dispatchEvent(new CustomEvent('whale:statechange', { detail: { hidden: hidden } }));
+  }
+
   function setHidden(nextHidden, persist) {
     hidden = !!nextHidden;
     if (persist) {
@@ -169,6 +173,7 @@
     if (rootEl) rootEl.classList.toggle('is-hidden', hidden);
     if (summonBtn) summonBtn.classList.toggle('is-visible', hidden);
 
+    notifyState();
     if (hidden) {
       if (bubbleEl) bubbleEl.classList.remove('is-open');
       if (app && app.ticker) app.ticker.stop();
@@ -181,6 +186,12 @@
       }
     }
   }
+
+  window.WhaleMascot = Object.freeze({
+    isHidden: () => hidden,
+    toggle: () => setHidden(!hidden, true),
+    setHidden: (value) => setHidden(value, true)
+  });
 
   function mountUI() {
     if (document.getElementById('lusion-whale-root')) return;
@@ -269,9 +280,11 @@
       else app.ticker.start();
     });
 
+    notifyState();
     if (!hidden) {
-      // Load gracefully right after initial hero render so opening bloom stays instant
-      setTimeout(initLive2D, 650);
+      // The opening gate waits for the visible mascot's model and textures too.
+      const ready = initLive2D();
+      if (window.SiteLoader) window.SiteLoader.track(ready);
     }
   }
 
