@@ -235,7 +235,7 @@
             } catch (_) {}
           }
           if (copied) {
-            button.textContent = 'COPIED ✓';
+            button.textContent = '已复制 ✓';
             button.classList.add('is-copied');
           } else {
             if (target) {
@@ -292,6 +292,41 @@
     scheduled = false; if (!active || !document.body) return; enhanceHeader(); enhanceSearch(); enhanceFriends();
   }
   function schedule() { if (!scheduled) { scheduled = true; queueMicrotask(scan); } }
+  let activeScrollRaf = 0;
+  function smoothScrollToTarget(targetId) {
+    const target = document.getElementById(targetId) || document.getElementById('comments');
+    if (!target) return;
+    if (activeScrollRaf) { cancelAnimationFrame(activeScrollRaf); activeScrollRaf = 0; }
+    const startY = window.scrollY || window.pageYOffset || 0;
+    const targetY = Math.max(0, target.getBoundingClientRect().top + startY - 92);
+    if (reduced || typeof window.requestAnimationFrame !== 'function') {
+      window.scrollTo(0, targetY);
+      return;
+    }
+    const duration = 950;
+    const t0 = performance.now();
+    const easeInOutCubic = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+    const stop = () => {
+      if (activeScrollRaf) { cancelAnimationFrame(activeScrollRaf); activeScrollRaf = 0; }
+      window.removeEventListener('wheel', stop);
+      window.removeEventListener('touchstart', stop);
+    };
+    window.addEventListener('wheel', stop, { passive: true, once: true });
+    window.addEventListener('touchstart', stop, { passive: true, once: true });
+    function step(now) {
+      const p = Math.min(1, (now - t0) / duration);
+      const y = startY + (targetY - startY) * easeInOutCubic(p);
+      try { window.scrollTo({ top: y, behavior: 'instant' }); } catch (_) { window.scrollTo(0, y); }
+      if (p < 1) {
+        activeScrollRaf = window.requestAnimationFrame(step);
+      } else {
+        activeScrollRaf = 0;
+        window.removeEventListener('wheel', stop);
+        window.removeEventListener('touchstart', stop);
+      }
+    }
+    activeScrollRaf = window.requestAnimationFrame(step);
+  }
   function boot() {
     const observer = new MutationObserver(schedule);
     const observe = () => observer.observe(document.body, {childList:true,subtree:true});
@@ -303,6 +338,12 @@
     window.addEventListener('blur', () => { if (friendHero) { friendHero.style.setProperty('--friend-glow','0'); friendHero.style.setProperty('--friend-tilt-x','0deg'); friendHero.style.setProperty('--friend-tilt-y','0deg'); friendHero.querySelectorAll('.friend-action').forEach(resetFriendButton); } });
     document.addEventListener('click', e => {
       const target = e.target instanceof Element ? e.target : e.target.parentElement;
+      const scrollTrigger = target?.closest('[data-scroll-target]');
+      if (scrollTrigger) {
+        e.preventDefault();
+        smoothScrollToTarget(scrollTrigger.dataset.scrollTarget);
+        return;
+      }
       const search = target?.closest('[data-dia="search"]');
       if (search) sourceRect = search.getBoundingClientRect();
       if (target?.id === 'search-modal' || target?.closest('.search-hit a')) closeMotion();
